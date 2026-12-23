@@ -1,21 +1,20 @@
-# Ready-to-publish Homebrew Cask template for NotchTray.
+# Ready-to-publish Homebrew Cask for NotchTray.
 #
-# How to turn on one-line Homebrew installs once you upload NotchTray-1.0.0.dmg to GitHub Releases:
+# How to turn on one-line Homebrew installs once NotchTray-1.0.0.dmg is attached
+# to the v1.0.0-beta.1 release on github.com/ahhtharv/NotchTray:
 #   1. Create a public GitHub repo named: homebrew-notchtray
-#   2. Put this file at: Casks/notchtray.rb
-#   3. Replace YOUR_GITHUB_USERNAME and REPLACE_WITH_DMG_SHA256 below
-#      (scripts/build_dmg.sh prints the exact SHA256 for you).
-#   4. Anyone can then install NotchTray with:
-#        brew install --cask YOUR_GITHUB_USERNAME/notchtray/notchtray
+#   2. Add this file to that repo at: Casks/notchtray.rb
+#   3. Anyone can then install NotchTray with:
+#        brew install --cask ahhtharv/notchtray/notchtray
 
 cask "notchtray" do
-  version "1.0.0"
-  sha256 "REPLACE_WITH_DMG_SHA256"
+  version "1.0.0-beta.1"
+  sha256 "7ee377bb669f524c747e814d4faa2eb06e11428e690afbe80102b55b66296119"
 
-  url "https://github.com/YOUR_GITHUB_USERNAME/NotchTray/releases/download/v#{version}/NotchTray-#{version}.dmg"
+  url "https://github.com/ahhtharv/NotchTray/releases/download/v#{version}/NotchTray-1.0.0.dmg"
   name "NotchTray"
   desc "Ephemeral file shelf tucked into your MacBook notch"
-  homepage "https://github.com/YOUR_GITHUB_USERNAME/NotchTray"
+  homepage "https://github.com/ahhtharv/NotchTray"
 
   depends_on macos: ">= :sonoma"
 

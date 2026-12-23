@@ -31,9 +31,15 @@ Gather scattered files from different folders, Spaces, browser tabs, and apps, c
      ```
 4. Launch **NotchTray** once from **Applications** so macOS automatically registers **Right-click → Services → Send to NotchTray** in Finder.
 
-### Option 2: Homebrew (Template Included)
+### Option 2: One-Line Homebrew Install
 
-A ready-to-use Homebrew cask template is included at [homebrew/notchtray.rb](./homebrew/notchtray.rb). Once a tap repository is published with the release URL and SHA256, it supports one-line installation with the first-launch warning cleared automatically.
+Install NotchTray directly with Homebrew (automatically clears the macOS first-launch security warning):
+
+```bash
+brew install --cask ahhtharv/notchtray/notchtray
+```
+
+Then launch **NotchTray** once from **Applications** so macOS registers **Right-click → Services → Send to NotchTray** in Finder. *(The cask recipe is also kept at [homebrew/notchtray.rb](./homebrew/notchtray.rb).)*
 
 ---
 
