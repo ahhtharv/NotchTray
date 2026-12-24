@@ -431,8 +431,11 @@ final class NotchWindowController {
         let sample = PointerSample(
             location: snapshot.location,
             horizontalVelocity: snapshot.horizontalVelocity,
+            verticalVelocity: snapshot.verticalVelocity,
             deltaTime: snapshot.deltaTime,
             isSystemDragActive: snapshot.isSystemDragActive,
+            isDroppableDrag: snapshot.isDroppableDrag,
+            isDraggingOutOfTray: store.isDraggingOut,
             isHoverPaused: store.settings.isHoverPaused(),
             isMenuDropdownOpen: menuOpen,
             isCursorVisible: snapshot.isCursorVisible,

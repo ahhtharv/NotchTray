@@ -101,7 +101,7 @@ After you offload items, a **6-second countdown** starts (visible as a progress 
 ### Core Features
 1. Zero-copy multi-file staging & single-gesture drag-out
 2. Smart auto-clear with ~6-second countdown, hover/drag/rename/pin pause, pill progress bar, **Keep**, and **Undo Clear**
-3. Instant drag-over-notch wakeup with subtle magnetic anticipation lip and deliberate ~250ms hover dwell
+3. Snappy loaded-tray hover (0.08s dwell with expanded invisible hitbox, instant stop detection & upward-flick intent) plus guarded predictive fast-drag wakeup and deliberate ~250ms empty-tray dwell
 4. Multi-display support with dynamic floating top-center pill fallback on external and non-notch monitors
 5. Mixed-source capture: local files, folders, file promises, web images (PNG, JPEG, WebP, GIF, HEIC, SVG, AVIF), screenshots, and text snippets
 6. File-picker staging **Folder** (`⌘⇧G → ⌘V` hard-linked temporary folder + Finder reveal button)

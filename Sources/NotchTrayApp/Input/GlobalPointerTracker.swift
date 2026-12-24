@@ -5,8 +5,10 @@ import Foundation
 struct TrackedPointerSnapshot {
     let location: CGPoint
     let horizontalVelocity: CGFloat
+    let verticalVelocity: CGFloat
     let deltaTime: TimeInterval
     let isSystemDragActive: Bool
+    let isDroppableDrag: Bool
     let isLeftMouseDown: Bool
     let isCursorVisible: Bool
 }
@@ -19,27 +21,56 @@ final class GlobalPointerTracker {
     private var timer: Timer?
     private var globalFlagsMonitor: Any?
     private var localFlagsMonitor: Any?
+    private var globalDragMonitor: Any?
 
     private var lastLocation: CGPoint = NSEvent.mouseLocation
     private var lastTimestamp: CFTimeInterval = CACurrentMediaTime()
     private var smoothedHorizontalVelocity: CGFloat = 0
+    private var smoothedVerticalVelocity: CGFloat = 0
 
     private let dragPasteboard = NSPasteboard(name: .drag)
     private var lastIdleDragChangeCount: Int
+    private var lastEvaluatedDragChangeCount: Int
+    private var cachedDragIsDroppable = false
+    private var lastMouseDraggedTime: CFTimeInterval = 0
     private var optionWasDown = false
     private var lastOptionReleaseTime: CFTimeInterval = 0
     private var lastFullscreenCheckTime: CFTimeInterval = 0
     private var cachedFullscreenActive = false
 
+    private static let droppablePredictiveTypes: Set<NSPasteboard.PasteboardType> = {
+        var set: Set<NSPasteboard.PasteboardType> = [
+            .fileURL,
+            NSPasteboard.PasteboardType("NSFilenamesPboardType"),
+            .png,
+            .tiff,
+            PasteboardBridge.jpegPasteboardType,
+            PasteboardBridge.webpPasteboardType,
+            PasteboardBridge.gifPasteboardType,
+            PasteboardBridge.heicPasteboardType,
+            PasteboardBridge.svgPasteboardType,
+            PasteboardBridge.avifPasteboardType
+        ]
+        for rawType in NSFilePromiseReceiver.readableDraggedTypes {
+            set.insert(NSPasteboard.PasteboardType(rawType))
+        }
+        return set
+    }()
+
     init() {
-        self.lastIdleDragChangeCount = dragPasteboard.changeCount
+        let count = dragPasteboard.changeCount
+        self.lastIdleDragChangeCount = count
+        self.lastEvaluatedDragChangeCount = count
     }
 
     func start() {
         guard timer == nil else { return }
         lastLocation = NSEvent.mouseLocation
         lastTimestamp = CACurrentMediaTime()
-        lastIdleDragChangeCount = dragPasteboard.changeCount
+        let count = dragPasteboard.changeCount
+        lastIdleDragChangeCount = count
+        lastEvaluatedDragChangeCount = count
+        cachedDragIsDroppable = false
 
         let t = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -62,6 +93,12 @@ final class GlobalPointerTracker {
             }
             return event
         }
+        // Track .leftMouseDragged globally to keep fast & 3-finger trackpad drags rock-solid.
+        globalDragMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDragged) { [weak self] _ in
+            Task { @MainActor in
+                self?.lastMouseDraggedTime = CACurrentMediaTime()
+            }
+        }
     }
 
     func stop() {
@@ -75,10 +112,15 @@ final class GlobalPointerTracker {
             NSEvent.removeMonitor(localFlagsMonitor)
             self.localFlagsMonitor = nil
         }
+        if let globalDragMonitor {
+            NSEvent.removeMonitor(globalDragMonitor)
+            self.globalDragMonitor = nil
+        }
     }
 
     var currentIsSystemDragActive: Bool {
-        let leftDown = (NSEvent.pressedMouseButtons & 1) != 0
+        let now = CACurrentMediaTime()
+        let leftDown = (NSEvent.pressedMouseButtons & 1) != 0 || (now - lastMouseDraggedTime < 0.08)
         if !leftDown {
             return false
         }
@@ -155,15 +197,28 @@ final class GlobalPointerTracker {
         let now = CACurrentMediaTime()
         let dt = max(0.001, min(0.1, now - lastTimestamp))
         let location = NSEvent.mouseLocation
-        let leftDown = (NSEvent.pressedMouseButtons & 1) != 0
+        let rawLeftDown = (NSEvent.pressedMouseButtons & 1) != 0
+        let effectiveLeftDown = rawLeftDown || (now - lastMouseDraggedTime < 0.08)
 
-        if !leftDown {
-            lastIdleDragChangeCount = dragPasteboard.changeCount
+        let currentChangeCount = dragPasteboard.changeCount
+        if !effectiveLeftDown {
+            lastIdleDragChangeCount = currentChangeCount
+            cachedDragIsDroppable = false
         }
-        let isDragging = leftDown && (dragPasteboard.changeCount != lastIdleDragChangeCount)
+        let isDragging = effectiveLeftDown && (currentChangeCount != lastIdleDragChangeCount)
 
+        // Shield #1: check whether this drag actually carries a file/image/promise (not a window/tab).
+        if isDragging && currentChangeCount != lastEvaluatedDragChangeCount {
+            lastEvaluatedDragChangeCount = currentChangeCount
+            let types = dragPasteboard.types ?? []
+            cachedDragIsDroppable = types.contains { Self.droppablePredictiveTypes.contains($0) }
+        }
+
+        // Asymmetric velocity smoothing eliminates the ~120ms lingering speed lag when stopping or slowing down.
         let rawVX = (location.x - lastLocation.x) / CGFloat(dt)
-        smoothedHorizontalVelocity = smoothedHorizontalVelocity * 0.65 + rawVX * 0.35
+        let rawVY = (location.y - lastLocation.y) / CGFloat(dt)
+        smoothedHorizontalVelocity = Self.smoothVelocity(current: smoothedHorizontalVelocity, raw: rawVX)
+        smoothedVerticalVelocity = Self.smoothVelocity(current: smoothedVerticalVelocity, raw: rawVY)
 
         lastLocation = location
         lastTimestamp = now
@@ -177,12 +232,24 @@ final class GlobalPointerTracker {
         let snapshot = TrackedPointerSnapshot(
             location: location,
             horizontalVelocity: smoothedHorizontalVelocity,
+            verticalVelocity: smoothedVerticalVelocity,
             deltaTime: dt,
             isSystemDragActive: isDragging,
-            isLeftMouseDown: leftDown,
+            isDroppableDrag: isDragging && cachedDragIsDroppable,
+            isLeftMouseDown: rawLeftDown,
             isCursorVisible: cursorVisibleForHover
         )
         onTick?(snapshot)
+    }
+
+    private static func smoothVelocity(current: CGFloat, raw: CGFloat) -> CGFloat {
+        if abs(raw) < 120 {
+            return raw
+        }
+        if abs(raw) < abs(current) {
+            return current * 0.25 + raw * 0.75
+        }
+        return current * 0.55 + raw * 0.45
     }
 
     private func handleFlagsChanged(_ flags: NSEvent.ModifierFlags) {

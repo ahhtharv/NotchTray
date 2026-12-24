@@ -30,6 +30,8 @@ public struct NotchLayout: Equatable, Sendable {
     public let sensorRect: CGRect
     public let anticipationRect: CGRect
     public let loadedPillRect: CGRect
+    public let loadedHoverRect: CGRect
+    public let dragOpenRect: CGRect
     public let expandedRect: CGRect
 
     public init(
@@ -39,6 +41,8 @@ public struct NotchLayout: Equatable, Sendable {
         sensorRect: CGRect,
         anticipationRect: CGRect,
         loadedPillRect: CGRect,
+        loadedHoverRect: CGRect? = nil,
+        dragOpenRect: CGRect? = nil,
         expandedRect: CGRect
     ) {
         self.hasHardwareNotch = hasHardwareNotch
@@ -47,6 +51,8 @@ public struct NotchLayout: Equatable, Sendable {
         self.sensorRect = sensorRect
         self.anticipationRect = anticipationRect
         self.loadedPillRect = loadedPillRect
+        self.loadedHoverRect = loadedHoverRect ?? loadedPillRect
+        self.dragOpenRect = dragOpenRect ?? sensorRect
         self.expandedRect = expandedRect
     }
 
@@ -55,6 +61,8 @@ public struct NotchLayout: Equatable, Sendable {
             notchTriggerRect: sensorRect,
             anticipationRect: anticipationRect,
             pillRect: loadedPillRect,
+            loadedHoverRect: loadedHoverRect,
+            dragOpenRect: dragOpenRect,
             expandedRect: activeExpandedRect ?? expandedRect
         )
     }
@@ -130,14 +138,24 @@ public enum NotchGeometry {
             height: sensorHeight
         )
 
-        // Larger proximity band so dragging nearby shows the magnetic anticipation lip.
-        let anticipationWidth = sensorWidth + 220
-        let anticipationHeight = (hasNotch ? notchHeight : 24) + 120
+        // Larger proximity band so dragging nearby shows the magnetic lip & gives a predictive upward runway.
+        let anticipationWidth = sensorWidth + 240
+        let anticipationHeight = (hasNotch ? notchHeight : 24) + 170
         let anticipationRect = CGRect(
             x: centerX - anticipationWidth / 2,
             y: topY - anticipationHeight,
             width: anticipationWidth,
             height: anticipationHeight
+        )
+
+        // Generous drag-open zone so fast drags never overshoot a tiny 10px strip.
+        let dragOpenWidth = hasNotch ? max(sensorWidth + 52, notchWidth + 96) : 250
+        let dragOpenHeight = hasNotch ? notchHeight + 34 : 36
+        let dragOpenRect = CGRect(
+            x: centerX - dragOpenWidth / 2,
+            y: topY - dragOpenHeight,
+            width: dragOpenWidth,
+            height: dragOpenHeight
         )
 
         // Loaded pill hugs the notch cleanly on notched Macs or sits just below the menu bar on external displays.
@@ -149,6 +167,14 @@ public enum NotchGeometry {
             y: pillTopY - pillHeight,
             width: pillWidth,
             height: pillHeight
+        )
+
+        // Expanded invisible hover cushion around the loaded pill (+24pt sides, +12pt below; visual pill unchanged).
+        let loadedHoverRect = CGRect(
+            x: loadedPillRect.minX - 24,
+            y: loadedPillRect.minY - 12,
+            width: loadedPillRect.width + 48,
+            height: loadedPillRect.height + 12
         )
 
         // Dynamic width scaling cleanly up to ~5 visible cards.
@@ -179,6 +205,8 @@ public enum NotchGeometry {
             sensorRect: sensorRect,
             anticipationRect: anticipationRect,
             loadedPillRect: loadedPillRect,
+            loadedHoverRect: loadedHoverRect,
+            dragOpenRect: dragOpenRect,
             expandedRect: expandedRect
         )
     }

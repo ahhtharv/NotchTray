@@ -622,5 +622,203 @@ struct NotchTrayCoreTests {
         expect(sm.dwellElapsed == 0, "Negative deltaTime ignored safely")
         _ = sm.step(currentState: .hidden, sample: PointerSample(location: CGPoint(x: 500, y: 985), deltaTime: .nan), zones: z)
         expect(sm.dwellElapsed == 0, "NaN deltaTime ignored safely")
+
+        testSmartWakeupAndPredictiveDrag()
+    }
+
+    static func testSmartWakeupAndPredictiveDrag() {
+        // 1. Geometry produces expanded invisible loadedHoverRect (+48 wide, +12 deep) & widened dragOpenRect.
+        let notched = ScreenMetrics(
+            frame: CGRect(x: 0, y: 0, width: 1470, height: 956),
+            visibleFrame: CGRect(x: 0, y: 50, width: 1470, height: 874),
+            safeAreaTop: 32,
+            auxiliaryTopLeftArea: CGRect(x: 0, y: 924, width: 642, height: 32),
+            auxiliaryTopRightArea: CGRect(x: 828, y: 924, width: 642, height: 32)
+        )
+        let layout = NotchGeometry.layout(for: notched, itemCount: 2)
+        expect(layout.loadedHoverRect.width == layout.loadedPillRect.width + 48, "Loaded hover hitbox adds 24pt on each side")
+        expect(layout.loadedHoverRect.height == layout.loadedPillRect.height + 12, "Loaded hover hitbox adds 12pt below pill")
+        expect(layout.loadedHoverRect.maxY == layout.loadedPillRect.maxY, "Loaded hover hitbox keeps top edge aligned")
+        expect(layout.dragOpenRect.width > layout.sensorRect.width, "Drag-open zone is widened beyond tight notch sensor")
+        expect(layout.dragOpenRect.height > layout.sensorRect.height, "Drag-open zone is deepened for fast drags")
+
+        let zones = layout.hoverZones()
+        var sm = HoverStateMachine()
+
+        // 2. Loaded pill opens quickly (0.08s) inside the expanded invisible cushion (outside visual pill).
+        let cushionPoint = CGPoint(x: zones.pillRect.maxX + 14, y: zones.pillRect.minY - 6)
+        expect(!zones.pillRect.contains(cushionPoint) && zones.loadedHoverRect.contains(cushionPoint), "Test point sits in expanded invisible cushion")
+        var res = sm.step(
+            currentState: .loadedPill,
+            sample: PointerSample(location: cushionPoint, horizontalVelocity: 0, verticalVelocity: 0, deltaTime: 0.05, hasItems: true),
+            zones: zones
+        )
+        expect(res.nextState == .loadedPill, "Loaded pill waits below 0.08s threshold")
+        res = sm.step(
+            currentState: .loadedPill,
+            sample: PointerSample(location: cushionPoint, horizontalVelocity: 0, verticalVelocity: 0, deltaTime: 0.04, hasItems: true),
+            zones: zones
+        )
+        expect(res.nextState == .expanded, "Loaded pill opens smoothly in 0.08s from expanded hitbox")
+
+        // 3. Loaded pill accepts fast upward/diagonal flicks while STILL blocking pure sideways menu-bar sweeps.
+        sm.resetTimers()
+        res = sm.step(
+            currentState: .loadedPill,
+            sample: PointerSample(
+                location: CGPoint(x: zones.pillRect.midX, y: zones.pillRect.midY),
+                horizontalVelocity: 700,
+                verticalVelocity: 0,
+                deltaTime: 0.12,
+                hasItems: true
+            ),
+            zones: zones
+        )
+        expect(res.nextState == .loadedPill, "Pure sideways menu-bar sweep stays blocked on loaded pill")
+
+        sm.resetTimers()
+        res = sm.step(
+            currentState: .loadedPill,
+            sample: PointerSample(
+                location: CGPoint(x: zones.pillRect.midX, y: zones.pillRect.midY),
+                horizontalVelocity: 380,
+                verticalVelocity: 320,
+                deltaTime: 0.09,
+                hasItems: true
+            ),
+            zones: zones
+        )
+        expect(res.nextState == .expanded, "Upward/diagonal flick onto loaded pill opens promptly")
+
+        // 4. Empty tray (.hidden) keeps full strict accidental-swipe protection.
+        sm.resetTimers()
+        res = sm.step(
+            currentState: .hidden,
+            sample: PointerSample(
+                location: CGPoint(x: zones.notchTriggerRect.midX, y: zones.notchTriggerRect.midY),
+                horizontalVelocity: 450,
+                verticalVelocity: 400,
+                deltaTime: 0.20,
+                hasItems: false
+            ),
+            zones: zones
+        )
+        expect(res.nextState == .hidden, "Empty tray ignores fast swipe even when moving upward")
+
+        // 5. 5-shield predictive pre-open fires for fast upward droppable drag aimed directly at the notch.
+        let runwayPoint = CGPoint(x: zones.dragOpenRect.midX, y: zones.dragOpenRect.minY - 60)
+        expect(zones.anticipationRect.contains(runwayPoint) && !zones.dragOpenRect.contains(runwayPoint), "Runway point sits in anticipation zone below dragOpenRect")
+
+        sm.resetTimers()
+        res = sm.step(
+            currentState: .hidden,
+            sample: PointerSample(
+                location: runwayPoint,
+                horizontalVelocity: 20,
+                verticalVelocity: 500,
+                deltaTime: 0.016,
+                isSystemDragActive: true,
+                isDroppableDrag: true,
+                isDraggingOutOfTray: false
+            ),
+            zones: zones
+        )
+        expect(res.nextState == .expanded && sm.openedPredictively, "Predictive pre-open fires for fast upward droppable drag aimed at notch")
+
+        // 6. Shield #5: abandoned predictive pre-open retreats cleanly in 0.22s.
+        res = sm.step(
+            currentState: .expanded,
+            sample: PointerSample(
+                location: CGPoint(x: 100, y: 400),
+                deltaTime: 0.23,
+                isSystemDragActive: false,
+                hasItems: false
+            ),
+            zones: zones
+        )
+        expect(res.nextState == .hidden && !sm.openedPredictively, "Abandoned predictive pre-open retreats quickly in ~0.22s")
+
+        // 7. Shield #1: window/tab drag (isDroppableDrag == false) NEVER triggers predictive pre-open.
+        sm.resetTimers()
+        res = sm.step(
+            currentState: .hidden,
+            sample: PointerSample(
+                location: runwayPoint,
+                horizontalVelocity: 0,
+                verticalVelocity: 600,
+                deltaTime: 0.016,
+                isSystemDragActive: true,
+                isDroppableDrag: false,
+                isDraggingOutOfTray: false
+            ),
+            zones: zones
+        )
+        expect(res.nextState == .anticipating && !sm.openedPredictively, "Non-droppable window/tab drag cannot trigger predictive pre-open")
+
+        // 8. Shield #2: fast drag aimed away from the notch NEVER triggers predictive pre-open.
+        sm.resetTimers()
+        res = sm.step(
+            currentState: .hidden,
+            sample: PointerSample(
+                location: CGPoint(x: zones.dragOpenRect.minX - 60, y: zones.dragOpenRect.minY - 60),
+                horizontalVelocity: -450,
+                verticalVelocity: 400,
+                deltaTime: 0.016,
+                isSystemDragActive: true,
+                isDroppableDrag: true,
+                isDraggingOutOfTray: false
+            ),
+            zones: zones
+        )
+        expect(res.nextState == .anticipating && !sm.openedPredictively, "Fast drag aimed away from notch stays in anticipating")
+
+        // 9. Shield #4: dragging OUT of NotchTray never wakes or re-opens tray.
+        sm.resetTimers()
+        res = sm.step(
+            currentState: .loadedPill,
+            sample: PointerSample(
+                location: runwayPoint,
+                horizontalVelocity: 0,
+                verticalVelocity: 600,
+                deltaTime: 0.016,
+                isSystemDragActive: true,
+                isDroppableDrag: true,
+                isDraggingOutOfTray: true,
+                hasItems: true
+            ),
+            zones: zones
+        )
+        expect(res.nextState == .loadedPill, "Dragging out of NotchTray never triggers wakeup")
+
+        // 10. Holding a real droppable drag briefly inside anticipation lip auto-opens after 0.11s.
+        sm.resetTimers()
+        res = sm.step(
+            currentState: .hidden,
+            sample: PointerSample(
+                location: runwayPoint,
+                horizontalVelocity: 0,
+                verticalVelocity: 40,
+                deltaTime: 0.06,
+                isSystemDragActive: true,
+                isDroppableDrag: true,
+                isDraggingOutOfTray: false
+            ),
+            zones: zones
+        )
+        expect(res.nextState == .anticipating, "Holding drag in lip waits before auto-opening")
+        res = sm.step(
+            currentState: .anticipating,
+            sample: PointerSample(
+                location: runwayPoint,
+                horizontalVelocity: 0,
+                verticalVelocity: 40,
+                deltaTime: 0.06,
+                isSystemDragActive: true,
+                isDroppableDrag: true,
+                isDraggingOutOfTray: false
+            ),
+            zones: zones
+        )
+        expect(res.nextState == .expanded, "Holding droppable drag in lip for 0.11s auto-opens full tray")
     }
 }
