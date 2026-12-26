@@ -6,17 +6,17 @@ public enum SmartNamer {
     ]
 
     private static let ignoredParentNames: Set<String> = [
-        "", "/", "NotchTray", "Clips", "Staging", "Zip", "tmp", "TemporaryItems"
+        "", "/", "NotchDrawer", "Clips", "Staging", "Zip", "tmp", "TemporaryItems"
     ]
 
     /// Produces a human-friendly, content-aware `.zip` archive filename.
     public static func zipFileName(for items: [TrayItem], date: Date = Date()) -> String {
         guard !items.isEmpty else {
-            return "NotchTray-\(dateStamp(date)).zip"
+            return "NotchDrawer-\(dateStamp(date)).zip"
         }
         if items.count == 1 {
             let stem = sanitizeComponent(items[0].stemName.isEmpty ? items[0].displayName : items[0].stemName)
-            return "\(stem.isEmpty ? "NotchTray-Bundle" : stem).zip"
+            return "\(stem.isEmpty ? "NotchDrawer-Bundle" : stem).zip"
         }
 
         // Check if all items share a meaningful common parent folder.
@@ -42,7 +42,7 @@ public enum SmartNamer {
             }
         }
 
-        return "NotchTray (\(items.count) files - \(shortDate(date))).zip"
+        return "NotchDrawer (\(items.count) files - \(shortDate(date))).zip"
     }
 
     /// Produces a clean folder name for a file-picker staging directory.
@@ -70,7 +70,20 @@ public enum SmartNamer {
         return "snippet-\(timeStamp(date)).\(ext)"
     }
 
-    /// Preserves clean web-image filenames while replacing generic placeholders like `image.png`.
+    /// Returns true if a web image filename is empty, generic (e.g. `image.png`), or an opaque CDN/hash ID.
+    public static func shouldReplaceWebImageName(_ rawName: String?) -> Bool {
+        guard let raw = rawName?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return true
+        }
+        let fileNameOnly = (raw as NSString).lastPathComponent
+        let stem = (fileNameOnly as NSString).deletingPathExtension
+        let cleanedStem = sanitizeComponent(stem)
+        if cleanedStem.isEmpty { return true }
+        if genericImageStems.contains(cleanedStem.lowercased()) { return true }
+        return looksLikeOpaqueHash(cleanedStem)
+    }
+
+    /// Preserves clean web-image filenames while replacing generic placeholders or opaque hash IDs.
     public static func webImageFileName(
         preferredName: String?,
         fallbackExtension: String = "png",
@@ -83,11 +96,12 @@ public enum SmartNamer {
             let stem = (fileNameOnly as NSString).deletingPathExtension
             let ext = (fileNameOnly as NSString).pathExtension
             let cleanedStem = sanitizeComponent(stem)
+            let finalExt = ext.isEmpty ? cleanExt : sanitizeExtension(ext, fallback: cleanExt)
 
-            if !cleanedStem.isEmpty && !genericImageStems.contains(cleanedStem.lowercased()) {
-                let finalExt = ext.isEmpty ? cleanExt : sanitizeExtension(ext, fallback: cleanExt)
+            if !shouldReplaceWebImageName(raw) && !cleanedStem.isEmpty {
                 return "\(cleanedStem).\(finalExt)"
             }
+            return "image-\(timeStamp(date)).\(finalExt)"
         }
 
         return "image-\(timeStamp(date)).\(cleanExt)"
@@ -171,6 +185,17 @@ public enum SmartNamer {
     }
 
     // MARK: - Private Helpers
+
+    private static func looksLikeOpaqueHash(_ stem: String) -> Bool {
+        let compact = stem.filter { $0 != "-" && $0 != "_" }
+        if compact.count >= 16 && compact.allSatisfy({ $0.isHexDigit }) {
+            return true
+        }
+        if compact.count >= 10 && compact.allSatisfy({ $0.isASCII && $0.isNumber }) {
+            return true
+        }
+        return false
+    }
 
     private static func isIgnoredParent(_ name: String) -> Bool {
         if ignoredParentNames.contains(name) { return true }

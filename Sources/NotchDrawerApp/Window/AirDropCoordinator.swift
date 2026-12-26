@@ -1,6 +1,6 @@
 import AppKit
 import Foundation
-import NotchTrayCore
+import NotchDrawerCore
 
 @MainActor
 final class AirDropCoordinator: NSObject, NSSharingServiceDelegate {

@@ -1,5 +1,5 @@
 import AppKit
-import NotchTrayCore
+import NotchDrawerCore
 import SwiftUI
 
 @MainActor
@@ -62,14 +62,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         windowController.receiveExternalFiles(resolved, sourceLabel: "Finder")
     }
 
-    @objc func sendFilesToNotchTray(
+    @objc func sendFilesToNotchDrawer(
         _ pboard: NSPasteboard,
         userData: String?,
         error: AutoreleasingUnsafeMutablePointer<NSString?>
     ) {
         let urls = Self.extractFileURLs(from: pboard)
         guard !urls.isEmpty else {
-            error.pointee = "No files were provided to NotchTray." as NSString
+            error.pointee = "No files were provided to NotchDrawer." as NSString
             return
         }
         Task { @MainActor [weak self] in
@@ -234,7 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(settingsItem)
 
         let quitItem = NSMenuItem(
-            title: "Quit NotchTray",
+            title: "Quit NotchDrawer",
             action: #selector(quitApp),
             keyEquivalent: "q"
         )
@@ -245,7 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func updateStatusIcon() {
         guard let button = statusItem.button else { return }
         let symbolName = store.isEmpty ? "tray" : "tray.fill"
-        button.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "NotchTray")
+        button.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "NotchDrawer")
         button.title = store.isEmpty ? "" : " \(store.items.count)"
     }
 
@@ -296,7 +296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "NotchTray Settings"
+        window.title = "NotchDrawer Settings"
         window.isReleasedWhenClosed = false
         window.center()
         window.contentView = NSHostingView(rootView: SettingsView(store: store))

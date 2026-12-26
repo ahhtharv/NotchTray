@@ -1,6 +1,6 @@
 import AppKit
 import ApplicationServices
-import NotchTrayCore
+import NotchDrawerCore
 import ServiceManagement
 import SwiftUI
 

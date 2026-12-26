@@ -1,6 +1,7 @@
 import AppKit
-import NotchTrayCore
+import NotchDrawerCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor
 final class NotchWindowController {
@@ -8,7 +9,7 @@ final class NotchWindowController {
     private let presentation = NotchPresentationModel()
     private let panel: NotchPanel
     private let dropView: NotchDropView
-    private let hostingView: NSHostingView<NotchTrayRootView>
+    private let hostingView: NSHostingView<NotchDrawerRootView>
 
     private let pointerTracker = GlobalPointerTracker()
     private let quickLook = QuickLookCoordinator()
@@ -41,7 +42,7 @@ final class NotchWindowController {
         self.dropView = NotchDropView(frame: NSRect(x: 0, y: 0, width: 220, height: 34))
 
         weak var weakSelf: NotchWindowController?
-        let rootView = NotchTrayRootView(
+        let rootView = NotchDrawerRootView(
             store: store,
             presentation: presentation,
             onExpandFromPill: { weakSelf?.expandAtNotch() },
@@ -184,11 +185,11 @@ final class NotchWindowController {
 
     func collapse() {
         cancelDeckAnimationIfNeeded()
-        stateMachine.cancelLinger()
         store.peekingZipID = nil
         store.cancelRenaming()
         quickLook.closeIfVisible()
         zipQuickLook.closeIfVisible()
+        stateMachine.cancelLinger()
         floatingAnchor = nil
         let target: TrayDisplayState = store.isEmpty ? .hidden : .loadedPill
         transition(to: target, animated: true)
@@ -208,6 +209,9 @@ final class NotchWindowController {
             performHaptic()
             expandAtNotch()
             stateMachine.triggerPostDropLinger()
+            if store.items.count > 5, let focused = store.focusedItemID {
+                presentation.requestScroll(to: focused)
+            }
             store.showToast("Added \(added) item\(added == 1 ? "" : "s") from \(sourceLabel)")
         } else {
             expandAtNotch()
@@ -223,6 +227,9 @@ final class NotchWindowController {
                 transition(to: .loadedPill, animated: true)
             } else if displayState == .expanded || displayState == .floatingAtCursor {
                 stateMachine.triggerPostDropLinger()
+            }
+            if store.items.count > 5, let focused = store.focusedItemID {
+                presentation.requestScroll(to: focused)
             }
             store.showToast("Added \(added) item\(added == 1 ? "" : "s") from clipboard")
         } else {
@@ -240,10 +247,10 @@ final class NotchWindowController {
         shrinkWindowTask?.cancel()
         shrinkWindowTask = nil
         isTransitioningFromFloating = false
-        stateMachine.resetTimers()
         store.cancelRenaming()
         quickLook.closeIfVisible()
         zipQuickLook.closeIfVisible()
+        stateMachine.resetTimers()
         floatingAnchor = nil
         currentScreen = screenForCursor() ?? NSScreen.main
         let target: TrayDisplayState = store.isEmpty ? .hidden : .loadedPill
@@ -272,6 +279,7 @@ final class NotchWindowController {
             guard let self else { return }
             self.store.isQuickLookOpen = visible || self.zipQuickLook.isCurrentlyVisible
             if !visible && (self.displayState == .expanded || self.displayState == .floatingAtCursor) {
+                self.stateMachine.triggerPostDropLinger(seconds: 2.5)
                 self.panel.makeKey()
             }
         }
@@ -281,6 +289,7 @@ final class NotchWindowController {
             self.store.peekingZipID = visible ? activeID : nil
             self.store.isQuickLookOpen = visible || self.quickLook.isCurrentlyVisible
             if !visible && (self.displayState == .expanded || self.displayState == .floatingAtCursor) {
+                self.stateMachine.triggerPostDropLinger(seconds: 2.5)
                 self.panel.makeKey()
             }
         }
@@ -384,6 +393,9 @@ final class NotchWindowController {
         let anyQLVisible = quickLook.isCurrentlyVisible || zipQuickLook.isCurrentlyVisible
         if store.isQuickLookOpen != anyQLVisible {
             store.isQuickLookOpen = anyQLVisible
+            if !anyQLVisible && (displayState == .expanded || displayState == .floatingAtCursor) {
+                stateMachine.triggerPostDropLinger(seconds: 2.5)
+            }
         }
         if store.peekingZipID != zipQuickLook.activeZipID {
             store.peekingZipID = zipQuickLook.activeZipID
@@ -1037,6 +1049,7 @@ final class NotchWindowController {
                 let zipItem = try await store.createZipIntoTray()
                 performHaptic()
                 stateMachine.triggerPostDropLinger()
+                presentation.requestScroll(to: zipItem.id)
                 store.showToast("Added \(zipItem.displayName) to tray")
                 renderView()
             } catch {
@@ -1052,6 +1065,7 @@ final class NotchWindowController {
             do {
                 let updated = try await store.addItemsToZipBundle(zipItemID: zipItemID, newURLs: urls)
                 zipQuickLook.refreshIfShowing(item: updated)
+                presentation.requestScroll(to: updated.id)
                 store.showToast("Updated \(updated.displayName) (\(updated.bundledFileNames.count) files)")
                 handleSuccessfulDropIntoTray()
             } catch {
@@ -1120,6 +1134,9 @@ final class NotchWindowController {
         cancelDeckAnimationIfNeeded()
         performHaptic()
         stateMachine.triggerPostDropLinger()
+        if store.items.count > 5, let focused = store.focusedItemID {
+            presentation.requestScroll(to: focused)
+        }
         if displayState == .floatingAtCursor {
             floatingAnchor = nil
             transition(to: .expanded, animated: true)
@@ -1132,7 +1149,16 @@ final class NotchWindowController {
         var added = 0
         for url in urls {
             if store.stagingManager.isManagedPath(url) {
-                if store.addEphemeralFile(at: url) { added += 1 }
+                var finalURL = url
+                if UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
+                   SmartNamer.shouldReplaceWebImageName(url.lastPathComponent) {
+                    let friendlyName = SmartNamer.webImageFileName(
+                        preferredName: url.lastPathComponent,
+                        fallbackExtension: url.pathExtension
+                    )
+                    finalURL = (try? store.stagingManager.renameEphemeralFile(at: url, to: friendlyName)) ?? url
+                }
+                if store.addEphemeralFile(at: finalURL) { added += 1 }
             } else if store.addFileURL(url) {
                 added += 1
             }
@@ -1237,6 +1263,9 @@ final class NotchWindowController {
             return true
         case 123: // Left arrow
             store.moveFocus(delta: -1)
+            if let focused = store.focusedItemID {
+                presentation.requestScroll(to: focused)
+            }
             if quickLook.isCurrentlyVisible,
                let id = store.focusedItemID,
                let item = store.items.first(where: { $0.id == id }) {
@@ -1245,6 +1274,9 @@ final class NotchWindowController {
             return true
         case 124: // Right arrow
             store.moveFocus(delta: 1)
+            if let focused = store.focusedItemID {
+                presentation.requestScroll(to: focused)
+            }
             if quickLook.isCurrentlyVisible,
                let id = store.focusedItemID,
                let item = store.items.first(where: { $0.id == id }) {

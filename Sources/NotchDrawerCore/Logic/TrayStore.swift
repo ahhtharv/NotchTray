@@ -139,6 +139,10 @@ public final class TrayStore {
         items.compactMap(\.fileSizeBytes).reduce(0, +)
     }
 
+    public var hasUnknownRegularFileSizes: Bool {
+        items.contains { !$0.isDirectory && $0.fileSizeBytes == nil }
+    }
+
     public var duplicateFilenameIDs: Set<UUID> {
         SmartNamer.duplicateFilenameIDs(in: items)
     }
@@ -174,14 +178,13 @@ public final class TrayStore {
             return false
         }
 
-        let isProtected = ProtectedFolderGuard.isProtectedUserFolder(standardized)
         let health = Self.evaluateHealth(for: standardized, fileManager: fileManager)
         guard health != .missing else {
             showToast("File no longer exists")
             return false
         }
 
-        let size = isProtected ? nil : Self.fileSize(at: standardized, fileManager: fileManager)
+        let size = Self.fileSize(at: standardized, fileManager: fileManager)
         let item = TrayItem(
             url: standardized,
             kind: .fileReference,
@@ -366,6 +369,10 @@ public final class TrayStore {
         for index in items.indices {
             let url = items[index].url
             if ProtectedFolderGuard.isProtectedUserFolder(url) {
+                if items[index].fileSizeBytes == nil,
+                   let size = Self.fileSize(at: url, fileManager: fileManager) {
+                    items[index].fileSizeBytes = size
+                }
                 continue
             }
             let updated = Self.evaluateHealth(for: url, fileManager: fileManager)
@@ -595,12 +602,19 @@ public final class TrayStore {
 
         let disambiguated = SmartNamer.disambiguatedNames(for: targets)
         let sourceIDs = targets.map(\.id)
-        let entries = targets.map { item in
-            ZipBundleEntry(
+        let entries = targets.map { item -> ZipBundleEntry in
+            let isDir = item.isDirectory || Self.isDirectoryOnDisk(item.url, fileManager: fileManager)
+            let resolvedSize = isDir ? nil : (item.fileSizeBytes ?? Self.fileSize(at: item.url, fileManager: fileManager))
+            if let resolvedSize,
+               let srcIdx = items.firstIndex(where: { $0.id == item.id }),
+               items[srcIdx].fileSizeBytes == nil {
+                items[srcIdx].fileSizeBytes = resolvedSize
+            }
+            return ZipBundleEntry(
                 id: item.id,
                 name: disambiguated[item.id] ?? item.displayName,
-                fileSizeBytes: item.fileSizeBytes,
-                isDirectory: item.isDirectory,
+                fileSizeBytes: resolvedSize,
+                isDirectory: isDir,
                 sourceURL: item.url
             )
         }
@@ -712,12 +726,19 @@ public final class TrayStore {
         }
 
         let disambiguated = SmartNamer.disambiguatedNames(for: targets)
-        let entries = targets.map { item in
-            ZipBundleEntry(
+        let entries = targets.map { item -> ZipBundleEntry in
+            let isDir = item.isDirectory || Self.isDirectoryOnDisk(item.url, fileManager: fileManager)
+            let resolvedSize = isDir ? nil : (item.fileSizeBytes ?? Self.fileSize(at: item.url, fileManager: fileManager))
+            if let resolvedSize,
+               let srcIdx = items.firstIndex(where: { $0.id == item.id }),
+               items[srcIdx].fileSizeBytes == nil {
+                items[srcIdx].fileSizeBytes = resolvedSize
+            }
+            return ZipBundleEntry(
                 id: item.id,
                 name: disambiguated[item.id] ?? item.displayName,
-                fileSizeBytes: item.fileSizeBytes,
-                isDirectory: item.isDirectory,
+                fileSizeBytes: resolvedSize,
+                isDirectory: isDir,
                 sourceURL: item.url
             )
         }
@@ -834,10 +855,19 @@ public final class TrayStore {
     // MARK: - Private Helpers
 
     private func appendItem(_ item: TrayItem) {
+        discardUndoSnapshot()
         cancelAutoClear()
         items.append(item)
         focusedItemID = item.id
         resetIdleTimer()
+    }
+
+    private func discardUndoSnapshot() {
+        guard canUndoClear || !undoSnapshot.isEmpty else { return }
+        let activeURLs = Set(items.map(\.url))
+        purgeEphemeralItems(undoSnapshot.filter { !activeURLs.contains($0.url) })
+        undoSnapshot = []
+        canUndoClear = false
     }
 
     private func purgeEphemeralItems(_ list: [TrayItem]) {
@@ -895,6 +925,11 @@ public final class TrayStore {
         return .healthy
     }
 
+    private static func isDirectoryOnDisk(_ url: URL, fileManager: FileManager) -> Bool {
+        var isDir: ObjCBool = false
+        return fileManager.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue
+    }
+
     private static func fileSize(at url: URL, fileManager: FileManager) -> Int64? {
         guard let attrs = try? fileManager.attributesOfItem(atPath: url.path),
               let type = attrs[.type] as? FileAttributeType,
@@ -905,11 +940,11 @@ public final class TrayStore {
         return size.int64Value
     }
 
-    private static let keyAutoClear = "NotchTray.autoClearDelaySeconds"
-    private static let keyIdleMinutes = "NotchTray.idleTimeoutMinutes"
-    private static let keyClearOnSleep = "NotchTray.clearOnSleep"
-    private static let keyHoverDwell = "NotchTray.hoverDwellMilliseconds"
-    private static let keyEnableHaptics = "NotchTray.enableHaptics"
+    private static let keyAutoClear = "NotchDrawer.autoClearDelaySeconds"
+    private static let keyIdleMinutes = "NotchDrawer.idleTimeoutMinutes"
+    private static let keyClearOnSleep = "NotchDrawer.clearOnSleep"
+    private static let keyHoverDwell = "NotchDrawer.hoverDwellMilliseconds"
+    private static let keyEnableHaptics = "NotchDrawer.enableHaptics"
 
     private static func loadSettings(from defaults: UserDefaults?) -> TraySettings {
         guard let defaults else { return TraySettings() }

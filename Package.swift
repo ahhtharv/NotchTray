@@ -2,33 +2,33 @@
 import PackageDescription
 
 let package = Package(
-    name: "NotchTray",
+    name: "NotchDrawer",
     platforms: [
         .macOS(.v14)
     ],
     products: [
         .library(
-            name: "NotchTrayCore",
-            targets: ["NotchTrayCore"]
+            name: "NotchDrawerCore",
+            targets: ["NotchDrawerCore"]
         ),
         .executable(
-            name: "NotchTray",
-            targets: ["NotchTray"]
+            name: "NotchDrawer",
+            targets: ["NotchDrawer"]
         ),
         .executable(
-            name: "NotchTrayCoreTests",
-            targets: ["NotchTrayCoreTests"]
+            name: "NotchDrawerCoreTests",
+            targets: ["NotchDrawerCoreTests"]
         )
     ],
     targets: [
         .target(
-            name: "NotchTrayCore",
-            path: "Sources/NotchTrayCore"
+            name: "NotchDrawerCore",
+            path: "Sources/NotchDrawerCore"
         ),
         .executableTarget(
-            name: "NotchTray",
-            dependencies: ["NotchTrayCore"],
-            path: "Sources/NotchTrayApp",
+            name: "NotchDrawer",
+            dependencies: ["NotchDrawerCore"],
+            path: "Sources/NotchDrawerApp",
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("SwiftUI"),
@@ -41,9 +41,9 @@ let package = Package(
             ]
         ),
         .executableTarget(
-            name: "NotchTrayCoreTests",
-            dependencies: ["NotchTrayCore"],
-            path: "Tests/NotchTrayCoreTests"
+            name: "NotchDrawerCoreTests",
+            dependencies: ["NotchDrawerCore"],
+            path: "Tests/NotchDrawerCoreTests"
         )
     ]
 )

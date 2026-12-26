@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CERT_NAME="NotchTray Local Dev"
+CERT_NAME="NotchDrawer Local Dev"
 KEYCHAIN="$(security default-keychain -d user | tr -d '\"[:space:]')"
 
 if security find-identity -v -p codesigning 2>/dev/null | grep -Fq "\"$CERT_NAME\""; then
@@ -38,10 +38,10 @@ openssl pkcs12 -export \
     -inkey "$TMP_DIR/key.pem" \
     -in "$TMP_DIR/cert.pem" \
     -out "$TMP_DIR/cert.p12" \
-    -passout pass:notchtray >/dev/null 2>&1
+    -passout pass:notchdrawer >/dev/null 2>&1
 
 echo "Importing '$CERT_NAME' into your login keychain (macOS may ask for your login password to trust it for code signing)..."
-security import "$TMP_DIR/cert.p12" -k "$KEYCHAIN" -P notchtray -T /usr/bin/codesign
+security import "$TMP_DIR/cert.p12" -k "$KEYCHAIN" -P notchdrawer -T /usr/bin/codesign
 security add-trusted-cert -d -r trustRoot -p codeSign -k "$KEYCHAIN" "$TMP_DIR/cert.pem"
 
 echo "Done! Future ./scripts/build_app.sh builds will automatically sign with '$CERT_NAME' so macOS remembers permissions."

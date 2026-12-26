@@ -151,7 +151,7 @@ public struct HoverStateMachine: Sendable {
 
         // 1. System drag-over-notch wakeup (widened catch zone + 5-shield predictive pre-open + lip auto-open).
         if sample.isSystemDragActive {
-            // Shield #4: never wake or re-open while the user is dragging files out of NotchTray.
+            // Shield #4: never wake or re-open while the user is dragging files out of NotchDrawer.
             if sample.isDraggingOutOfTray {
                 dwellElapsed = 0
                 anticipationElapsed = 0

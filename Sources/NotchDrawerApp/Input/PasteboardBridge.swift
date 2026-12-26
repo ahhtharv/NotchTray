@@ -1,6 +1,6 @@
 import AppKit
 import Foundation
-import NotchTrayCore
+import NotchDrawerCore
 
 struct DroppedImagePayload: Sendable {
     let data: Data

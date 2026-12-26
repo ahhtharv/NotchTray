@@ -34,7 +34,7 @@ public final class StagingManager: @unchecked Sendable {
     ) {
         self.fileManager = fileManager
         self.rootDirectory = (rootDirectory
-            ?? fileManager.temporaryDirectory.appendingPathComponent("NotchTray", isDirectory: true))
+            ?? fileManager.temporaryDirectory.appendingPathComponent("NotchDrawer", isDirectory: true))
             .standardizedFileURL
         try? fileManager.createDirectory(at: self.rootDirectory, withIntermediateDirectories: true)
     }

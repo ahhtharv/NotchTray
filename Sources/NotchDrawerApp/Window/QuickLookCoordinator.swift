@@ -1,5 +1,5 @@
 import AppKit
-import NotchTrayCore
+import NotchDrawerCore
 import Quartz
 
 @MainActor

@@ -1,6 +1,6 @@
 import CoreGraphics
 import Foundation
-import NotchTrayCore
+import NotchDrawerCore
 import Observation
 
 enum DeckAnimationPhase: Equatable {
@@ -24,6 +24,13 @@ final class NotchPresentationModel {
     var isFloatingVisible: Bool = false
     var deckPhase: DeckAnimationPhase = .spread
     var deckScrollResetToken: Int = 0
+    var scrollToItemID: UUID? = nil
+    var scrollToItemToken: Int = 0
+
+    func requestScroll(to id: UUID) {
+        scrollToItemID = id
+        scrollToItemToken += 1
+    }
 
     var isDeckAnimating: Bool {
         deckPhase != .spread

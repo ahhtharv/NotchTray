@@ -1,5 +1,6 @@
 import AppKit
-import NotchTrayCore
+import ImageIO
+import NotchDrawerCore
 import QuickLookThumbnailing
 import SwiftUI
 import UniformTypeIdentifiers
@@ -23,6 +24,7 @@ struct TrayItemCardView: View {
     let onToggleZipPeek: (() -> Void)?
 
     @State private var thumbnail: NSImage?
+    @State private var isRichThumbnail = false
     @State private var isHovered = false
     @State private var isZipDropTargeted = false
     @State private var draftName: String = ""
@@ -156,7 +158,10 @@ struct TrayItemCardView: View {
                             Image(nsImage: thumbnail)
                                 .resizable()
                                 .aspectRatio(contentMode: .fit)
-                                .frame(width: 58, height: 50)
+                                .frame(
+                                    maxWidth: isRichThumbnail ? 70 : 58,
+                                    maxHeight: isRichThumbnail ? 52 : 50
+                                )
                                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         } else {
                             Image(systemName: item.isDirectory ? "folder.fill" : "doc.fill")
@@ -279,39 +284,58 @@ struct TrayItemCardView: View {
         let url = item.url
         guard item.health != .missing else {
             thumbnail = nil
+            isRichThumbnail = false
             return
         }
 
-        // For folders or protected user folders (Desktop/Documents/Downloads), use clean extension/folder
-        // system icons without probing disk contents so macOS never nags with folder permission popups on drop.
         if item.isDirectory {
             let folderIcon = NSWorkspace.shared.icon(for: .folder)
             folderIcon.size = NSSize(width: 96, height: 96)
             thumbnail = folderIcon
+            isRichThumbnail = false
             return
         }
 
+        // Fast fallback icon first without blocking the main thread.
+        let fallback: NSImage
         if ProtectedFolderGuard.isProtectedUserFolder(url) {
             let utType = UTType(filenameExtension: item.fileExtension) ?? .data
-            let typeIcon = NSWorkspace.shared.icon(for: utType)
-            typeIcon.size = NSSize(width: 96, height: 96)
-            thumbnail = typeIcon
-            return
+            fallback = NSWorkspace.shared.icon(for: utType)
+        } else {
+            fallback = NSWorkspace.shared.icon(forFile: url.path)
         }
-
-        // Fast fallback icon first.
-        let fallback = NSWorkspace.shared.icon(forFile: url.path)
         fallback.size = NSSize(width: 96, height: 96)
         thumbnail = fallback
+        isRichThumbnail = false
 
         let request = QLThumbnailGenerator.Request(
             fileAt: url,
-            size: CGSize(width: 128, height: 128),
+            size: CGSize(width: 156, height: 120),
             scale: NSScreen.main?.backingScaleFactor ?? 2.0,
             representationTypes: .thumbnail
         )
         if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) {
+            guard !Task.isCancelled else { return }
             thumbnail = rep.nsImage
+            isRichThumbnail = true
+            return
+        }
+
+        guard !Task.isCancelled else { return }
+        if UTType(filenameExtension: item.fileExtension)?.conforms(to: .image) == true {
+            let cgImage = await Task.detached(priority: .utility) { () -> CGImage? in
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+                let options: [CFString: Any] = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 256
+                ]
+                return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+            }.value
+            if let cgImage, !Task.isCancelled {
+                thumbnail = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+                isRichThumbnail = true
+            }
         }
     }
 }

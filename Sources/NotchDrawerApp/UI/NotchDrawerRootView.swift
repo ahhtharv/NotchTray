@@ -1,8 +1,8 @@
 import AppKit
-import NotchTrayCore
+import NotchDrawerCore
 import SwiftUI
 
-struct NotchTrayRootView: View {
+struct NotchDrawerRootView: View {
     let store: TrayStore
     let presentation: NotchPresentationModel
 
@@ -241,7 +241,7 @@ struct NotchTrayRootView: View {
                     .foregroundStyle(isDropTargeted ? Color.accentColor : .white.opacity(0.85))
 
                 if store.items.isEmpty {
-                    Text("NotchTray")
+                    Text("NotchDrawer")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.92))
                 } else {
@@ -249,7 +249,7 @@ struct NotchTrayRootView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.95))
 
-                    if store.totalSizeBytes > 0 {
+                    if store.totalSizeBytes > 0 && !store.hasUnknownRegularFileSizes {
                         Text("· " + ByteCountFormatter.string(fromByteCount: store.totalSizeBytes, countStyle: .file))
                             .font(.system(size: 11))
                             .foregroundStyle(.white.opacity(0.5))
@@ -343,7 +343,7 @@ struct NotchTrayRootView: View {
 
     private var emptyDropZone: some View {
         VStack(spacing: 5) {
-            Text(isDropTargeted ? "Release to drop into NotchTray" : "Drop files, web images, screenshots, or text")
+            Text(isDropTargeted ? "Release to drop into NotchDrawer" : "Drop files, web images, screenshots, or text")
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(isDropTargeted ? Color.accentColor : .white.opacity(0.86))
 
@@ -443,6 +443,15 @@ struct NotchTrayRootView: View {
                     proxy.scrollTo(firstID, anchor: .leading)
                 }
             }
+            .onChange(of: presentation.scrollToItemToken) { _, _ in
+                guard let targetID = presentation.scrollToItemID else { return }
+                let isLast = (store.items.last?.id == targetID)
+                DispatchQueue.main.async {
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                        proxy.scrollTo(targetID, anchor: isLast ? .trailing : nil)
+                    }
+                }
+            }
         }
         .frame(height: 114)
         .mask {
@@ -533,8 +542,15 @@ struct NotchTrayRootView: View {
     }
 
     private var actionBar: some View {
-        let count = store.activeActionItems.count
+        let targets = store.activeActionItems
+        let count = targets.count
         let dragTitle = store.isTargetingSubset ? "Drag \(count)" : "Drag All"
+        let copyTitle = store.isTargetingSubset ? "Copy \(count)" : "Copy All"
+        let isSingleSelectedZip = (targets.count == 1 && targets[0].isTrayZipBundle)
+        let zipTitle = store.isCreatingZip
+            ? "Zipping…"
+            : (isSingleSelectedZip ? "Zipped" : (store.isTargetingSubset ? "Zip \(count)" : "Zip All"))
+        let zipIcon = isSingleSelectedZip ? "checkmark.circle.fill" : "archivebox.fill"
 
         return HStack(spacing: 8) {
             DragHandleNSButton(
@@ -547,16 +563,21 @@ struct NotchTrayRootView: View {
             .help("Drag \(store.isTargetingSubset ? "selected" : "all") items out together")
 
             DragHandleNSButton(
-                title: store.isCreatingZip ? "Zipping…" : (store.isTargetingSubset ? "Zip \(count)" : "Zip All"),
-                systemImage: "archivebox.fill",
+                title: zipTitle,
+                systemImage: zipIcon,
                 isPrimary: false,
+                isDisabled: isSingleSelectedZip || store.isCreatingZip,
                 onClick: onClickZip,
                 onDragStart: onDragZip
             )
-            .help("Click to create .zip in tray (⌘-click items to zip a subset), or drag straight out")
+            .help(
+                isSingleSelectedZip
+                    ? "Selected item is already a ZIP"
+                    : "Click to create .zip in tray (⌘-click items to zip a subset), or drag straight out"
+            )
 
             Button(action: onCopyAll) {
-                Label("Copy All", systemImage: "doc.on.doc")
+                Label(copyTitle, systemImage: "doc.on.doc")
                     .font(.system(size: 11, weight: .semibold))
                     .lineLimit(1)
             }
@@ -652,17 +673,32 @@ private struct DragHandleNSButton: NSViewRepresentable {
     let title: String
     let systemImage: String
     let isPrimary: Bool
+    var isDisabled: Bool = false
     let onClick: (() -> Void)?
     let onDragStart: (NSView, NSEvent) -> Void
 
     func makeNSView(context: Context) -> DragHandleControl {
         let view = DragHandleControl()
-        view.update(title: title, systemImage: systemImage, isPrimary: isPrimary, onClick: onClick, onDragStart: onDragStart)
+        view.update(
+            title: title,
+            systemImage: systemImage,
+            isPrimary: isPrimary,
+            isDisabled: isDisabled,
+            onClick: onClick,
+            onDragStart: onDragStart
+        )
         return view
     }
 
     func updateNSView(_ nsView: DragHandleControl, context: Context) {
-        nsView.update(title: title, systemImage: systemImage, isPrimary: isPrimary, onClick: onClick, onDragStart: onDragStart)
+        nsView.update(
+            title: title,
+            systemImage: systemImage,
+            isPrimary: isPrimary,
+            isDisabled: isDisabled,
+            onClick: onClick,
+            onDragStart: onDragStart
+        )
     }
 }
 
@@ -670,6 +706,7 @@ private final class DragHandleControl: NSView {
     private let iconView = NSImageView()
     private let label = NSTextField(labelWithString: "")
     private var isPrimary = false
+    private var isDisabled = false
     private var isHovered = false
     private var onClick: (() -> Void)?
     private var onDragStart: ((NSView, NSEvent) -> Void)?
@@ -711,12 +748,17 @@ private final class DragHandleControl: NSView {
         title: String,
         systemImage: String,
         isPrimary: Bool,
+        isDisabled: Bool,
         onClick: (() -> Void)?,
         onDragStart: @escaping (NSView, NSEvent) -> Void
     ) {
         self.label.stringValue = title
         self.iconView.image = NSImage(systemSymbolName: systemImage, accessibilityDescription: title)
         self.isPrimary = isPrimary
+        self.isDisabled = isDisabled
+        if isDisabled {
+            self.isHovered = false
+        }
         self.onClick = onClick
         self.onDragStart = onDragStart
         refreshAppearance()
@@ -736,6 +778,7 @@ private final class DragHandleControl: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        guard !isDisabled else { return }
         isHovered = true
         refreshAppearance()
     }
@@ -746,12 +789,13 @@ private final class DragHandleControl: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        guard !isDisabled else { return }
         mouseDownEvent = event
         startedDrag = false
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let down = mouseDownEvent, !startedDrag else { return }
+        guard !isDisabled, let down = mouseDownEvent, !startedDrag else { return }
         let dist = hypot(event.locationInWindow.x - down.locationInWindow.x, event.locationInWindow.y - down.locationInWindow.y)
         if dist >= 3 {
             startedDrag = true
@@ -761,16 +805,25 @@ private final class DragHandleControl: NSView {
 
     override func mouseUp(with event: NSEvent) {
         defer { mouseDownEvent = nil }
+        guard !isDisabled else { return }
         if !startedDrag {
             onClick?()
         }
     }
 
     private func refreshAppearance() {
-        if isPrimary {
+        if isDisabled {
+            layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
+            label.textColor = .white.withAlphaComponent(0.42)
+            iconView.contentTintColor = .white.withAlphaComponent(0.42)
+        } else if isPrimary {
             layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(isHovered ? 0.95 : 0.82).cgColor
+            label.textColor = .white
+            iconView.contentTintColor = .white
         } else {
             layer?.backgroundColor = NSColor.white.withAlphaComponent(isHovered ? 0.2 : 0.12).cgColor
+            label.textColor = .white
+            iconView.contentTintColor = .white
         }
     }
 }

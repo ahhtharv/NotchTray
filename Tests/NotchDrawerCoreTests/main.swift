@@ -1,10 +1,10 @@
 import CoreGraphics
 import Foundation
-import NotchTrayCore
+import NotchDrawerCore
 
 @MainActor
 @main
-struct NotchTrayCoreTests {
+struct NotchDrawerCoreTests {
     static var passed = 0
     static var failed = 0
 
@@ -18,13 +18,14 @@ struct NotchTrayCoreTests {
     }
 
     static func main() async {
-        print("Running NotchTrayCoreTests...")
+        print("Running NotchDrawerCoreTests...")
 
         testSmartNamer()
         testHoverStateMachine()
         testNotchGeometry()
         testStagingManager()
         await testTrayStore()
+        await testDemoVideoPolishFixes()
 
         print("Results: \(passed) passed, \(failed) failed")
         if failed > 0 {
@@ -249,7 +250,7 @@ struct NotchTrayCoreTests {
 
     static func testStagingManager() {
         let fm = FileManager.default
-        let tempRoot = fm.temporaryDirectory.appendingPathComponent("NotchTrayTest-\(UUID().uuidString)", isDirectory: true)
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("NotchDrawerTest-\(UUID().uuidString)", isDirectory: true)
         let dirA = tempRoot.appendingPathComponent("ProjectA", isDirectory: true)
         let dirB = tempRoot.appendingPathComponent("ProjectB", isDirectory: true)
         let stageRoot = tempRoot.appendingPathComponent("Managed", isDirectory: true)
@@ -265,9 +266,9 @@ struct NotchTrayCoreTests {
         let manager = StagingManager(rootDirectory: stageRoot)
 
         // Ephemeral text save & rename.
-        if let saved = try? manager.saveEphemeralText("Hello world from NotchTray") {
+        if let saved = try? manager.saveEphemeralText("Hello world from NotchDrawer") {
             expect(fm.fileExists(atPath: saved.path), "Ephemeral text saved")
-            expect(saved.lastPathComponent == "hello-world-from-notchtray.txt", "Ephemeral snippet auto-named cleanly")
+            expect(saved.lastPathComponent == "hello-world-from-notchdrawer.txt", "Ephemeral snippet auto-named cleanly")
             if let renamed = try? manager.renameEphemeralFile(at: saved, to: "meeting-notes") {
                 expect(renamed.lastPathComponent == "meeting-notes.txt", "Rename preserves extension when omitted")
                 expect(fm.fileExists(atPath: renamed.path), "Renamed file exists on disk")
@@ -311,7 +312,7 @@ struct NotchTrayCoreTests {
     @MainActor
     static func testTrayStore() async {
         let fm = FileManager.default
-        let tempRoot = fm.temporaryDirectory.appendingPathComponent("NotchTrayStoreTest-\(UUID().uuidString)", isDirectory: true)
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("NotchDrawerStoreTest-\(UUID().uuidString)", isDirectory: true)
         let stageRoot = tempRoot.appendingPathComponent("Managed", isDirectory: true)
         try? fm.createDirectory(at: tempRoot, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tempRoot) }
@@ -460,7 +461,7 @@ struct NotchTrayCoreTests {
 
         // Protected user folder guard recognizes Desktop/Documents/Downloads without probing disk.
         let home = FileManager.default.homeDirectoryForCurrentUser
-        let fakeDesktopFolder = home.appendingPathComponent("Desktop/NotchTrayFakeTestFolder", isDirectory: true)
+        let fakeDesktopFolder = home.appendingPathComponent("Desktop/NotchDrawerFakeTestFolder", isDirectory: true)
         expect(ProtectedFolderGuard.isProtectedUserFolder(fakeDesktopFolder), "Desktop subpath recognized as protected user folder")
         expect(!ProtectedFolderGuard.isProtectedUserFolder(f1), "Temp directory is not flagged as protected user folder")
         expect(TrayStore.evaluateHealth(for: fakeDesktopFolder) == .healthy, "Protected folder URL accepted without disk probe")
@@ -493,7 +494,7 @@ struct NotchTrayCoreTests {
 
     static func testPreBetaAuditRegressions() async {
         let fm = FileManager.default
-        let tempRoot = fm.temporaryDirectory.appendingPathComponent("NotchTrayRegTest-\(UUID().uuidString)", isDirectory: true)
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("NotchDrawerRegTest-\(UUID().uuidString)", isDirectory: true)
         let stageRoot = tempRoot.appendingPathComponent("Managed", isDirectory: true)
         try? fm.createDirectory(at: tempRoot, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tempRoot) }
@@ -772,7 +773,7 @@ struct NotchTrayCoreTests {
         )
         expect(res.nextState == .anticipating && !sm.openedPredictively, "Fast drag aimed away from notch stays in anticipating")
 
-        // 9. Shield #4: dragging OUT of NotchTray never wakes or re-opens tray.
+        // 9. Shield #4: dragging OUT of NotchDrawer never wakes or re-opens tray.
         sm.resetTimers()
         res = sm.step(
             currentState: .loadedPill,
@@ -788,7 +789,7 @@ struct NotchTrayCoreTests {
             ),
             zones: zones
         )
-        expect(res.nextState == .loadedPill, "Dragging out of NotchTray never triggers wakeup")
+        expect(res.nextState == .loadedPill, "Dragging out of NotchDrawer never triggers wakeup")
 
         // 10. Holding a real droppable drag briefly inside anticipation lip auto-opens after 0.11s.
         sm.resetTimers()
@@ -820,5 +821,71 @@ struct NotchTrayCoreTests {
             zones: zones
         )
         expect(res.nextState == .expanded, "Holding droppable drag in lip for 0.11s auto-opens full tray")
+    }
+
+    @MainActor
+    static func testDemoVideoPolishFixes() async {
+        let fixedDate = Date(timeIntervalSince1970: 1_766_400_000)
+
+        // 1. Opaque web image names (MD5 hex, UUID, long numeric IDs) replaced while preserving extension.
+        let md5Name = SmartNamer.webImageFileName(preferredName: "b05c4816a3b4d1d0c57e2a67592b5084.jpg", fallbackExtension: "png", date: fixedDate)
+        expect(md5Name.hasPrefix("image-") && md5Name.hasSuffix(".jpg"), "MD5 hash JPEG gets clean default name keeping .jpg (got \(md5Name))")
+        let uuidName = SmartNamer.webImageFileName(preferredName: "550e8400-e29b-41d4-a716-446655440000.webp", fallbackExtension: "png", date: fixedDate)
+        expect(uuidName.hasPrefix("image-") && uuidName.hasSuffix(".webp"), "UUID WebP gets clean default name keeping .webp (got \(uuidName))")
+        let numName = SmartNamer.webImageFileName(preferredName: "1234567890123.jpg", fallbackExtension: "png", date: fixedDate)
+        expect(numName.hasPrefix("image-") && numName.hasSuffix(".jpg"), "Long numeric ID JPEG gets clean default name (got \(numName))")
+        expect(SmartNamer.webImageFileName(preferredName: "hero-banner.webp", fallbackExtension: "png", date: fixedDate) == "hero-banner.webp", "Clean web filename hero-banner.webp preserved")
+        expect(SmartNamer.webImageFileName(preferredName: "IMG_4821.HEIC", fallbackExtension: "png", date: fixedDate) == "IMG_4821.heic", "Camera filename IMG_4821 preserved (extension lowercased)")
+        expect(SmartNamer.webImageFileName(preferredName: "Penguin.jpg", fallbackExtension: "png", date: fixedDate) == "Penguin.jpg", "Normal filename Penguin.jpg preserved")
+
+        let fm = FileManager.default
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("NotchDrawerDemoFixTest-\(UUID().uuidString)", isDirectory: true)
+        let stageRoot = tempRoot.appendingPathComponent("Managed", isDirectory: true)
+        let subDir = tempRoot.appendingPathComponent("SampleFolder", isDirectory: true)
+        try? fm.createDirectory(at: subDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tempRoot) }
+
+        let file1 = tempRoot.appendingPathComponent("alpha.txt")
+        let file2 = tempRoot.appendingPathComponent("beta.txt")
+        try? Data("hello world".utf8).write(to: file1)
+        try? Data(repeating: 0x42, count: 2048).write(to: file2)
+
+        let manager = StagingManager(rootDirectory: stageRoot)
+        let store = TrayStore(stagingManager: manager, defaults: nil)
+
+        // 2. Adding a new file after Clear retires stale Undo Clear.
+        store.addFileURL(file1)
+        store.clearTray(saveForUndo: true)
+        expect(store.canUndoClear, "Undo Clear enabled right after clearing")
+        store.addFileURL(file2)
+        expect(!store.canUndoClear, "Adding a new file clears stale Undo Clear state")
+
+        // 3. hasUnknownRegularFileSizes ignores folders with nil size, flags unknown regular files.
+        store.addFileURL(subDir)
+        expect(!store.hasUnknownRegularFileSizes, "Folder with nil size does not mark regular sizes as unknown")
+        let unknownFile = tempRoot.appendingPathComponent("unknown.bin")
+        try? Data("xyz".utf8).write(to: unknownFile)
+        store.addFileURL(unknownFile)
+        // Simulate a nil size by mutating via ephemeral file removal before zip? Instead verify known regular files stay false,
+        // and verify live ZipBundleEntry size resolution for all files.
+        expect(!store.hasUnknownRegularFileSizes, "Readable regular files all have known sizes")
+
+        // 4. createZipIntoTray resolves live fileSizeBytes on every non-directory ZipBundleEntry.
+        if let zipItem = try? await store.createZipIntoTray() {
+            for entry in zipItem.bundledEntries where !entry.isDirectory {
+                expect(entry.fileSizeBytes != nil && (entry.fileSizeBytes ?? 0) > 0, "ZIP entry \(entry.name) has live non-zero fileSizeBytes")
+            }
+            let betaEntry = zipItem.bundledEntries.first(where: { $0.name == "beta.txt" })
+            expect(betaEntry?.fileSizeBytes == 2048, "ZIP entry beta.txt reports exact 2048 bytes (got \(String(describing: betaEntry?.fileSizeBytes)))")
+        } else {
+            expect(false, "createZipIntoTray failed in testDemoVideoPolishFixes")
+        }
+
+        // 5. Verify hasUnknownRegularFileSizes returns true when a regular file lacks size metadata.
+        let sizeStore = TrayStore(stagingManager: manager, defaults: nil)
+        expect(!sizeStore.hasUnknownRegularFileSizes, "Empty store has no unknown regular file sizes")
+        let fakeProtectedMissing = fm.homeDirectoryForCurrentUser.appendingPathComponent("Desktop/NotchDrawerNonExistentSizeTest.pdf")
+        expect(sizeStore.addFileURL(fakeProtectedMissing), "Protected URL without disk attributes added for size test")
+        expect(sizeStore.hasUnknownRegularFileSizes, "Regular file with nil size flags hasUnknownRegularFileSizes as true")
     }
 }

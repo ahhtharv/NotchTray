@@ -2,7 +2,7 @@ import AppKit
 
 @MainActor
 @main
-enum NotchTrayMain {
+enum NotchDrawerMain {
     static func main() {
         let app = NSApplication.shared
         let delegate = AppDelegate()

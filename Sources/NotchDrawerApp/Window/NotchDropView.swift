@@ -1,6 +1,6 @@
 import AppKit
 import Foundation
-import NotchTrayCore
+import NotchDrawerCore
 import UniformTypeIdentifiers
 
 private final class PromiseBatchState: @unchecked Sendable {
@@ -62,7 +62,7 @@ final class NotchDropView: NSView, NSDraggingSource {
         super.init(frame: frameRect)
         wantsLayer = true
         layer?.backgroundColor = NSColor.clear.cgColor
-        filePromiseQueue.name = "com.notchtray.filepromises"
+        filePromiseQueue.name = "com.notchdrawer.filepromises"
         filePromiseQueue.maxConcurrentOperationCount = 2
 
         var types: [NSPasteboard.PasteboardType] = [
@@ -135,7 +135,7 @@ final class NotchDropView: NSView, NSDraggingSource {
                 destRoot = provided
             } else {
                 let fallbackDir = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("NotchTray/promise-\(UUID().uuidString.prefix(8))", isDirectory: true)
+                    .appendingPathComponent("NotchDrawer/promise-\(UUID().uuidString.prefix(8))", isDirectory: true)
                 try? FileManager.default.createDirectory(at: fallbackDir, withIntermediateDirectories: true)
                 destRoot = fallbackDir
             }

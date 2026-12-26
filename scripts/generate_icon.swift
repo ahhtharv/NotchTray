@@ -2,18 +2,73 @@ import AppKit
 import CoreGraphics
 import Foundation
 
-// Generates Resources/AppIcon.icns — a sleek macOS squircle depicting a black notch tray
-// with crisp stacked cards glowing softly inside.
+// Generates Resources/AppIcon.icns — Hybrid C ("Brushed MacBook Aluminum"):
+// cool silver-aluminum squircle, seamless pitch-black MacBook notch with curved
+// concave ears, soft blue pocket glow, and three cascading titanium cards with
+// a single centered Mac-blue accent bar.
 
 let fileManager = FileManager.default
 let scriptURL = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
 let rootDir = scriptURL.deletingLastPathComponent().deletingLastPathComponent()
 let outputICNS = rootDir.appendingPathComponent("Resources/AppIcon.icns")
-let iconsetDir = fileManager.temporaryDirectory.appendingPathComponent("NotchTray.iconset", isDirectory: true)
+let iconsetDir = fileManager.temporaryDirectory.appendingPathComponent("NotchDrawer.iconset", isDirectory: true)
 
 try? fileManager.removeItem(at: iconsetDir)
 try fileManager.createDirectory(at: iconsetDir, withIntermediateDirectories: true)
 try fileManager.createDirectory(at: outputICNS.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+let k: CGFloat = 0.55228475
+
+func makeSquircle(in rect: CGRect, radius: CGFloat) -> NSBezierPath {
+    NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+}
+
+func makeNotchPath(bodyRect: CGRect, widthRatio: CGFloat, heightRatio: CGFloat, earRatio: CGFloat, bottomRatio: CGFloat) -> NSBezierPath {
+    let w = bodyRect.width * widthRatio
+    let h = bodyRect.height * heightRatio
+    let left = bodyRect.midX - w / 2
+    let right = bodyRect.midX + w / 2
+    let top = bodyRect.maxY + max(2, bodyRect.height * 0.01)
+    let bottom = bodyRect.maxY - h
+    let ear = bodyRect.width * earRatio
+    let br = bodyRect.width * bottomRatio
+
+    let p = NSBezierPath()
+    p.move(to: CGPoint(x: left - ear, y: top))
+    p.line(to: CGPoint(x: right + ear, y: top))
+    p.curve(
+        to: CGPoint(x: right, y: top - ear),
+        controlPoint1: CGPoint(x: right + ear * (1 - k), y: top),
+        controlPoint2: CGPoint(x: right, y: top - ear * (1 - k))
+    )
+    p.line(to: CGPoint(x: right, y: bottom + br))
+    p.curve(
+        to: CGPoint(x: right - br, y: bottom),
+        controlPoint1: CGPoint(x: right, y: bottom + br * (1 - k)),
+        controlPoint2: CGPoint(x: right - br * (1 - k), y: bottom)
+    )
+    p.line(to: CGPoint(x: left + br, y: bottom))
+    p.curve(
+        to: CGPoint(x: left, y: bottom + br),
+        controlPoint1: CGPoint(x: left + br * (1 - k), y: bottom),
+        controlPoint2: CGPoint(x: left, y: bottom + br * (1 - k))
+    )
+    p.line(to: CGPoint(x: left, y: top - ear))
+    p.curve(
+        to: CGPoint(x: left - ear, y: top),
+        controlPoint1: CGPoint(x: left, y: top - ear * (1 - k)),
+        controlPoint2: CGPoint(x: left - ear * (1 - k), y: top)
+    )
+    p.close()
+    return p
+}
+
+func strokeRim(rect: CGRect, radius: CGFloat, color: NSColor, width: CGFloat) {
+    let rim = makeSquircle(in: rect.insetBy(dx: width / 2, dy: width / 2), radius: max(1, radius - width / 2))
+    color.setStroke()
+    rim.lineWidth = width
+    rim.stroke()
+}
 
 func drawIcon(pixelSize: Int) -> Data {
     let rep = NSBitmapImageRep(
@@ -38,176 +93,150 @@ func drawIcon(pixelSize: Int) -> Data {
     ctx.setAllowsAntialiasing(true)
     ctx.setShouldAntialias(true)
 
-    // macOS standard squircle padding inside 1024 canvas.
+    // macOS standard squircle padding inside the canvas.
     let pad = s * 0.095
-    let bodyRect = CGRect(x: pad, y: pad, width: s - pad * 2, height: s - pad * 2)
-    let cornerRadius = bodyRect.width * 0.225
-    let squircle = NSBezierPath(roundedRect: bodyRect, xRadius: cornerRadius, yRadius: cornerRadius)
+    let r = CGRect(x: pad, y: pad, width: s - pad * 2, height: s - pad * 2)
+    let cornerR = r.width * 0.225
+    let squircle = makeSquircle(in: r, radius: cornerR)
 
-    // Subtle outer drop shadow (skipped on tiny sizes).
+    // Soft outer macOS drop shadow (skipped on tiny sizes).
     if pixelSize >= 64 {
         ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.015), blur: s * 0.032, color: NSColor.black.withAlphaComponent(0.35).cgColor)
-        NSColor(calibratedWhite: 0.08, alpha: 1).setFill()
+        ctx.setShadow(
+            offset: CGSize(width: 0, height: -s * 0.014),
+            blur: s * 0.030,
+            color: NSColor.black.withAlphaComponent(0.28).cgColor
+        )
+        NSColor.black.setFill()
         squircle.fill()
         ctx.restoreGState()
     }
 
-    // Clip to squircle for inner artwork.
     ctx.saveGState()
     squircle.addClip()
 
-    // Background obsidian-to-deep-indigo gradient.
-    let bgGradient = NSGradient(colors: [
-        NSColor(calibratedRed: 0.14, green: 0.16, blue: 0.22, alpha: 1.0),
-        NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.09, alpha: 1.0)
-    ])!
-    bgGradient.draw(in: bodyRect, angle: -90)
+    // Brushed MacBook silver-aluminum background gradient.
+    NSGradient(colors: [
+        NSColor(srgbRed: 0.925, green: 0.941, blue: 0.965, alpha: 1.0),
+        NSColor(srgbRed: 0.812, green: 0.843, blue: 0.898, alpha: 1.0)
+    ])!.draw(in: r, angle: -90)
 
-    // Soft blue radial glow under the notch.
-    if let glow = CGGradient(
+    // Subtle lower-center studio lift for anodized aluminum depth.
+    if let lift = CGGradient(
         colorsSpace: CGColorSpaceCreateDeviceRGB(),
         colors: [
-            NSColor(calibratedRed: 0.22, green: 0.56, blue: 1.0, alpha: 0.34).cgColor,
-            NSColor(calibratedRed: 0.22, green: 0.56, blue: 1.0, alpha: 0.0).cgColor
+            NSColor.white.withAlphaComponent(0.36).cgColor,
+            NSColor.white.withAlphaComponent(0.0).cgColor
         ] as CFArray,
         locations: [0.0, 1.0]
     ) {
-        let center = CGPoint(x: bodyRect.midX, y: bodyRect.midY + bodyRect.height * 0.06)
+        let center = CGPoint(x: r.midX, y: r.minY + r.height * 0.18)
         ctx.drawRadialGradient(
-            glow,
+            lift,
             startCenter: center, startRadius: 0,
-            endCenter: center, endRadius: bodyRect.width * 0.46,
+            endCenter: center, endRadius: r.width * 0.56,
             options: []
         )
     }
 
-    // Subtle bright top menu-bar strip to make the pitch-black notch silhouette pop.
-    let menuBarH = bodyRect.height * 0.115
-    let menuBarRect = CGRect(x: bodyRect.minX, y: bodyRect.maxY - menuBarH, width: bodyRect.width, height: menuBarH)
-    let menuGrad = NSGradient(colors: [
-        NSColor(calibratedWhite: 1.0, alpha: 0.16),
-        NSColor(calibratedWhite: 1.0, alpha: 0.05)
-    ])!
-    menuGrad.draw(in: menuBarRect, angle: -90)
+    // Outer dark hairline and inner white specular rim drawn UNDER the notch
+    // so the top notch opening stays completely seamless.
+    let outerW = max(0.75, s * 0.00293)
+    let innerW = max(0.6, s * 0.00234)
+    strokeRim(rect: r, radius: cornerR, color: NSColor(white: 0.0, alpha: 0.13), width: outerW)
+    strokeRim(rect: r.insetBy(dx: outerW, dy: outerW), radius: cornerR - outerW, color: NSColor(white: 1.0, alpha: 0.76), width: innerW)
 
-    // Pitch-black MacBook notch extension curving seamlessly from the top edge.
-    let notchW = bodyRect.width * 0.72
-    let notchH = bodyRect.height * 0.66
-    let notchLeft = bodyRect.midX - notchW / 2
-    let notchRight = bodyRect.midX + notchW / 2
-    let notchTop = bodyRect.maxY + 2
-    let notchBottom = bodyRect.maxY - notchH
-    let earR = bodyRect.width * 0.065
-    let bottomR = bodyRect.width * 0.11
+    // Pitch-black MacBook notch with smooth concave ears.
+    let notchH: CGFloat = 0.61
+    let notch = makeNotchPath(bodyRect: r, widthRatio: 0.72, heightRatio: notchH, earRatio: 0.085, bottomRatio: 0.145)
+    if pixelSize >= 64 {
+        ctx.saveGState()
+        ctx.setShadow(
+            offset: CGSize(width: 0, height: -s * 0.018),
+            blur: s * 0.040,
+            color: NSColor(srgbRed: 0.08, green: 0.10, blue: 0.16, alpha: 0.28).cgColor
+        )
+        NSColor(srgbRed: 0.025, green: 0.028, blue: 0.036, alpha: 1.0).setFill()
+        notch.fill()
+        ctx.restoreGState()
+    } else {
+        NSColor(srgbRed: 0.025, green: 0.028, blue: 0.036, alpha: 1.0).setFill()
+        notch.fill()
+    }
 
-    let notchPath = NSBezierPath()
-    notchPath.move(to: CGPoint(x: notchLeft - earR, y: notchTop))
-    notchPath.line(to: CGPoint(x: notchRight + earR, y: notchTop))
-    notchPath.curve(
-        to: CGPoint(x: notchRight, y: notchTop - earR),
-        controlPoint1: CGPoint(x: notchRight, y: notchTop),
-        controlPoint2: CGPoint(x: notchRight, y: notchTop - earR * 0.35)
-    )
-    notchPath.line(to: CGPoint(x: notchRight, y: notchBottom + bottomR))
-    notchPath.curve(
-        to: CGPoint(x: notchRight - bottomR, y: notchBottom),
-        controlPoint1: CGPoint(x: notchRight, y: notchBottom + bottomR * 0.35),
-        controlPoint2: CGPoint(x: notchRight - bottomR * 0.35, y: notchBottom)
-    )
-    notchPath.line(to: CGPoint(x: notchLeft + bottomR, y: notchBottom))
-    notchPath.curve(
-        to: CGPoint(x: notchLeft, y: notchBottom + bottomR),
-        controlPoint1: CGPoint(x: notchLeft + bottomR * 0.35, y: notchBottom),
-        controlPoint2: CGPoint(x: notchLeft, y: notchBottom + bottomR * 0.35)
-    )
-    notchPath.line(to: CGPoint(x: notchLeft, y: notchTop - earR))
-    notchPath.curve(
-        to: CGPoint(x: notchLeft - earR, y: notchTop),
-        controlPoint1: CGPoint(x: notchLeft, y: notchTop - earR * 0.35),
-        controlPoint2: CGPoint(x: notchLeft, y: notchTop)
-    )
-    notchPath.close()
+    // Clip inside notch for the matte cavity gradient, ambient glow, and cards.
+    ctx.saveGState()
+    notch.addClip()
 
-    NSColor(calibratedRed: 0.02, green: 0.02, blue: 0.03, alpha: 1.0).setFill()
-    notchPath.fill()
+    NSGradient(colors: [
+        NSColor(srgbRed: 0.015, green: 0.017, blue: 0.023, alpha: 1.0),
+        NSColor(srgbRed: 0.045, green: 0.052, blue: 0.068, alpha: 1.0)
+    ])!.draw(in: notch.bounds, angle: -90)
 
-    NSColor(calibratedWhite: 1.0, alpha: 0.14).setStroke()
-    notchPath.lineWidth = max(1, s * 0.004)
-    notchPath.stroke()
+    let nb = r.maxY - r.height * notchH
 
-    // Crisp camera pill indicator inside the top bezel area.
-    let camR = bodyRect.width * 0.024
-    let camRect = CGRect(x: bodyRect.midX - camR, y: bodyRect.maxY - menuBarH * 0.62 - camR, width: camR * 2, height: camR * 2)
-    NSColor(calibratedRed: 0.16, green: 0.22, blue: 0.32, alpha: 0.9).setFill()
-    NSBezierPath(ovalIn: camRect).fill()
+    // Subtle soft blue ambient pocket glow behind the cards.
+    if let glow = CGGradient(
+        colorsSpace: CGColorSpaceCreateDeviceRGB(),
+        colors: [
+            NSColor(srgbRed: 0.24, green: 0.56, blue: 1.0, alpha: 0.19).cgColor,
+            NSColor(srgbRed: 0.24, green: 0.56, blue: 1.0, alpha: 0.0).cgColor
+        ] as CFArray,
+        locations: [0.0, 1.0]
+    ) {
+        let center = CGPoint(x: r.midX, y: nb + r.height * 0.22)
+        ctx.drawRadialGradient(
+            glow,
+            startCenter: center, startRadius: 0,
+            endCenter: center, endRadius: r.width * 0.42,
+            options: []
+        )
+    }
 
-    // Fanned stack of 3 crisp file cards inside the notch pocket.
-    let cardCenter = CGPoint(x: bodyRect.midX, y: notchBottom + notchH * 0.44)
-    let cardW = bodyRect.width * 0.26
-    let cardH = bodyRect.height * 0.31
-    let cardR = bodyRect.width * 0.038
-
-    let cards: [(angle: CGFloat, dx: CGFloat, dy: CGFloat, c1: NSColor, c2: NSColor)] = [
-        (13, -cardW * 0.34, -cardH * 0.06,
-         NSColor(calibratedRed: 0.25, green: 0.60, blue: 1.0, alpha: 0.92),
-         NSColor(calibratedRed: 0.12, green: 0.39, blue: 0.88, alpha: 0.92)),
-        (-10, cardW * 0.32, -cardH * 0.04,
-         NSColor(calibratedRed: 0.40, green: 0.78, blue: 0.98, alpha: 0.94),
-         NSColor(calibratedRed: 0.18, green: 0.54, blue: 0.92, alpha: 0.94)),
-        (0, 0, cardH * 0.04,
-         NSColor(calibratedWhite: 0.99, alpha: 1.0),
-         NSColor(calibratedRed: 0.88, green: 0.93, blue: 0.99, alpha: 1.0))
+    // Three cascading titanium cards with centered Mac-blue accent bar on front.
+    let specs: [(w: CGFloat, h: CGFloat, y: CGFloat, cTop: NSColor, cBot: NSColor, accent: Bool)] = [
+        (0.40, 0.25, nb + r.height * 0.245,
+         NSColor(srgbRed: 0.29, green: 0.32, blue: 0.38, alpha: 1.0),
+         NSColor(srgbRed: 0.18, green: 0.20, blue: 0.25, alpha: 1.0), false),
+        (0.48, 0.255, nb + r.height * 0.160,
+         NSColor(srgbRed: 0.66, green: 0.71, blue: 0.79, alpha: 1.0),
+         NSColor(srgbRed: 0.49, green: 0.54, blue: 0.62, alpha: 1.0), false),
+        (0.56, 0.265, nb + r.height * 0.072,
+         NSColor(srgbRed: 0.99, green: 0.995, blue: 1.0, alpha: 1.0),
+         NSColor(srgbRed: 0.875, green: 0.905, blue: 0.95, alpha: 1.0), true)
     ]
 
-    for (idx, spec) in cards.enumerated() {
-        ctx.saveGState()
-        ctx.translateBy(x: cardCenter.x + spec.dx, y: cardCenter.y + spec.dy)
-        ctx.rotate(by: spec.angle * .pi / 180)
-
-        let r = CGRect(x: -cardW / 2, y: -cardH / 2, width: cardW, height: cardH)
-        let p = NSBezierPath(roundedRect: r, xRadius: cardR, yRadius: cardR)
+    for sp in specs {
+        let cw = r.width * sp.w
+        let ch = r.height * sp.h
+        let rect = CGRect(x: r.midX - cw / 2, y: sp.y, width: cw, height: ch)
+        let path = NSBezierPath(roundedRect: rect, xRadius: r.width * 0.044, yRadius: r.width * 0.044)
 
         if pixelSize >= 64 {
             ctx.saveGState()
-            ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.01), blur: s * 0.022, color: NSColor.black.withAlphaComponent(0.35).cgColor)
-            NSColor.white.setFill()
-            p.fill()
+            ctx.setShadow(
+                offset: CGSize(width: 0, height: -s * 0.009),
+                blur: s * 0.022,
+                color: NSColor.black.withAlphaComponent(0.55).cgColor
+            )
+            NSColor.black.setFill()
+            path.fill()
             ctx.restoreGState()
         }
 
-        NSGradient(colors: [spec.c1, spec.c2])!.draw(in: p, angle: -90)
+        NSGradient(colors: [sp.cTop, sp.cBot])!.draw(in: path, angle: -90)
 
-        // Subtle document lines on the front card.
-        if idx == 2 && pixelSize >= 64 {
-            let lineColor = NSColor(calibratedRed: 0.22, green: 0.48, blue: 0.88, alpha: 0.65)
-            lineColor.setFill()
-            let lx = r.minX + cardW * 0.20
-            let lineH = max(2, cardH * 0.068)
-            for (li, wf) in [0.60, 0.46, 0.54].enumerated() {
-                let ly = r.midY + cardH * (0.14 - CGFloat(li) * 0.16)
-                NSBezierPath(
-                    roundedRect: CGRect(x: lx, y: ly, width: cardW * CGFloat(wf), height: lineH),
-                    xRadius: lineH / 2, yRadius: lineH / 2
-                ).fill()
-            }
+        if sp.accent && pixelSize >= 32 {
+            let aw = cw * 0.32
+            let ah = max(1.2, r.height * 0.0155)
+            let aRect = CGRect(x: r.midX - aw / 2, y: rect.maxY - r.height * 0.056, width: aw, height: ah)
+            NSColor(srgbRed: 0.149, green: 0.502, blue: 0.988, alpha: 1.0).setFill()
+            NSBezierPath(roundedRect: aRect, xRadius: ah / 2, yRadius: ah / 2).fill()
         }
-        ctx.restoreGState()
     }
 
-    // Inner subtle tray bottom lip bar.
-    let lipW = notchW * 0.44
-    let lipH = max(2, s * 0.016)
-    let lipRect = CGRect(x: bodyRect.midX - lipW / 2, y: notchBottom + bodyRect.height * 0.055, width: lipW, height: lipH)
-    NSColor(calibratedWhite: 1.0, alpha: 0.30).setFill()
-    NSBezierPath(roundedRect: lipRect, xRadius: lipH / 2, yRadius: lipH / 2).fill()
-
     ctx.restoreGState()
-
-    // Crisp inner hairline rim around the squircle.
-    NSColor(calibratedWhite: 1.0, alpha: 0.14).setStroke()
-    squircle.lineWidth = max(1, s * 0.004)
-    squircle.stroke()
+    ctx.restoreGState()
 
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!

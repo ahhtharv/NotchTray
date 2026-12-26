@@ -1,5 +1,5 @@
 import AppKit
-import NotchTrayCore
+import NotchDrawerCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -247,6 +247,12 @@ private struct ZipQuickLookView: View {
                 .padding(.vertical, 10)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(red: 0.06, green: 0.06, blue: 0.08).opacity(0.82))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                .allowsHitTesting(false)
+        )
         .onChange(of: zipID) { _, _ in
             searchText = ""
         }
@@ -269,12 +275,12 @@ private struct ZipQuickLookView: View {
                 HStack(spacing: 6) {
                     Text("\(entries.count) item\(entries.count == 1 ? "" : "s") inside")
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(.white.opacity(0.74))
 
                     if let size = zipSizeBytes, size > 0 {
                         Text("· " + ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
                             .font(.system(size: 12))
-                            .foregroundStyle(.white.opacity(0.5))
+                            .foregroundStyle(.white.opacity(0.64))
                     }
                 }
             }
@@ -297,7 +303,7 @@ private struct ZipQuickLookView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.5))
+                .foregroundStyle(.white.opacity(0.62))
 
             TextField("Filter \(entries.count) items…", text: $searchText)
                 .textFieldStyle(.plain)
@@ -310,7 +316,7 @@ private struct ZipQuickLookView: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(.white.opacity(0.62))
                 }
                 .buttonStyle(.plain)
             }
@@ -319,10 +325,10 @@ private struct ZipQuickLookView: View {
         .padding(.vertical, 7)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.white.opacity(0.08))
+                .fill(Color.white.opacity(0.10))
                 .overlay(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(Color.white.opacity(0.12), lineWidth: 0.8)
+                        .stroke(Color.white.opacity(0.16), lineWidth: 0.8)
                 )
         )
     }
@@ -331,13 +337,13 @@ private struct ZipQuickLookView: View {
         HStack {
             Text("Press Space or Esc to close")
                 .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(.white.opacity(0.68))
 
             Spacer()
 
             Text("Drop files onto the ZIP card to add more")
                 .font(.system(size: 11.5))
-                .foregroundStyle(.white.opacity(0.42))
+                .foregroundStyle(.white.opacity(0.58))
         }
     }
 }
@@ -366,18 +372,18 @@ private struct ZipEntryRow: View {
             if entry.isDirectory {
                 Text("Folder")
                     .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.48))
+                    .foregroundStyle(.white.opacity(0.65))
             } else if let size = entry.fileSizeBytes {
                 Text(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
                     .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(.white.opacity(0.70))
             }
         }
         .padding(.horizontal, 10)
         .frame(height: 34)
         .background(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color.white.opacity(isHovered ? 0.11 : (isAlternate ? 0.035 : 0.0)))
+                .fill(Color.white.opacity(isHovered ? 0.12 : (isAlternate ? 0.045 : 0.0)))
         )
         .onHover { hovering in
             isHovered = hovering
