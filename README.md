@@ -19,7 +19,11 @@ Gather scattered files from folders, apps, and Spaces. Offload them together —
 <br><br>
 
 <!-- VIDEO SWAP: Open README.md on GitHub, click Edit, delete the <img> line below, and drag dist/notch_demo_web.mp4 here to activate GitHub's native HD video player. -->
-<img src="assets/demo-preview.png" alt="NotchDrawer demo — dragging a web image straight into the MacBook notch alongside staged files" width="820">
+
+
+https://github.com/user-attachments/assets/b7fb659c-b736-44b3-865b-86dd93ae1a94
+
+
 
 <br>
 
